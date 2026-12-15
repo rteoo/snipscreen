@@ -14,7 +14,7 @@
 ; (its notification settings and the Startup apps switch).
 
 #define MyAppName "SnipScreen"
-#define MyAppVersion "0.5.1"
+#define MyAppVersion "0.5.2"
 #define MyAppPublisher "Project Contributors"
 #define MyAppExeName "snipscreen.exe"
 #define MyAppIcon "..\app\assets\snipscreen.ico"
