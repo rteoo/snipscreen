@@ -29,8 +29,9 @@ const RECENT_FILES: usize = 20;
 /// Longest side of the picture in the toast; Windows shows it at most ~364 px wide at 200 %.
 const PREVIEW_MAX: usize = 728;
 
-/// The PNG behind the toast's app icon and name.
-const ICON_PNG: &[u8] = include_bytes!("../assets/snipscreen-icon-256.png");
+/// The PNG behind the toast's app icon and name: the paper-tile variant, since Windows shows the
+/// ink-tile app icon inverted there (see `assets/render-product-icons.ps1`).
+const ICON_PNG: &[u8] = include_bytes!("../assets/snipscreen-icon-toast.png");
 
 #[link(name = "shell32")]
 extern "system" {
@@ -59,7 +60,7 @@ pub fn recent_dir() -> Option<PathBuf> {
 pub fn register(exe: &Path) -> Result<(), String> {
     let dir = local_dir().ok_or("couldn't find your local AppData folder")?;
     let icon = dir.join("icon.png");
-    if std::fs::metadata(&icon).map(|m| m.len()).ok() != Some(ICON_PNG.len() as u64) {
+    if std::fs::read(&icon).ok().as_deref() != Some(ICON_PNG) {
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         std::fs::write(&icon, ICON_PNG).map_err(|e| format!("{}: {e}", icon.display()))?;
     }
