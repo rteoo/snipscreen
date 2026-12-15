@@ -8,9 +8,10 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $renderer = Join-Path $DesignSystem 'scripts/product_icon.py'
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
-$assets = 'snipscreen-icon.svg', 'snipscreen-icon-small.svg', 'snipscreen-icon.png', 'snipscreen-icon-256.png', 'snipscreen-icon-toast-dark.png', 'snipscreen-icon-toast-light.png', 'snipscreen.ico'
+$assets = 'snipscreen-icon.svg', 'snipscreen-icon.png', 'snipscreen-icon-256.png', 'snipscreen-icon-toast-dark.png', 'snipscreen-icon-toast-light.png', 'snipscreen.ico'
 # On the 24-unit grid; the app icon's 1.25 gets the toast icon inverted (see below).
 $toastStroke = 1.9
+$edge = if ($Browser) { $Browser } else { 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
 $scratch = New-Item -ItemType Directory -Path ([IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString('N')))
 
 function Resize-Icon($source, [int]$size, [string]$path) {
@@ -31,6 +32,14 @@ function Resize-Icon($source, [int]$size, [string]$path) {
     }
 }
 
+# Renders an SVG to a 1024 px PNG with a transparent background, as the design system's renderer does.
+function Render-Svg([string]$svg, [string]$png) {
+    $shot = Start-Process -FilePath $edge -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
+        '--headless=new', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000',
+        '--window-size=1024,1024', "--screenshot=`"$png`"", ([Uri]$svg).AbsoluteUri)
+    if ($shot.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $png)) { throw "$edge did not render $svg." }
+}
+
 try {
     $browserOption = if ($Browser) { @('--browser', $Browser) }
     python -I $renderer (Join-Path $PSScriptRoot 'product-icons.json') --out $scratch.FullName --png @browserOption
@@ -41,19 +50,19 @@ try {
     # its shade, tint or gradient. A heavier stroke gets past that, so the toast icons use one, on
     # the ink tile for the dark theme and on the paper tile (ink and paper swapped) for the light one.
     $svg = [IO.File]::ReadAllText((Join-Path $scratch.FullName 'snipscreen-icon.svg')).Replace('stroke-width="1.25"', "stroke-width=`"$toastStroke`"")
-    $edge = if ($Browser) { $Browser } else { 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
     $toastSvgs = @{ dark = $svg; light = $svg.Replace('#0A0A0A', '#INK').Replace('#F5F5F5', '#0A0A0A').Replace('#INK', '#F5F5F5') }
     foreach ($theme in $toastSvgs.Keys) {
         $toastSvg = Join-Path $scratch.FullName "snipscreen-icon-toast-$theme.svg"
         [IO.File]::WriteAllText($toastSvg, $toastSvgs[$theme])
         $toastFull = Join-Path $scratch.FullName "snipscreen-icon-toast-$theme-1024.png"
-        $shot = Start-Process -FilePath $edge -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
-            '--headless=new', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000',
-            '--window-size=1024,1024', "--screenshot=`"$toastFull`"", ([Uri]$toastSvg).AbsoluteUri)
-        if ($shot.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $toastFull)) { throw "$edge did not render $toastSvg." }
+        Render-Svg $toastSvg $toastFull
         $toast = [Drawing.Bitmap]::new($toastFull)
         try { Resize-Icon $toast 256 (Join-Path $scratch.FullName "snipscreen-icon-toast-$theme.png") } finally { $toast.Dispose() }
     }
+
+    # The 16-24 px icon is drawn by hand (snipscreen-icon-small.svg), as SnipType's is: the
+    # generated one's tile vanished on a dark taskbar and its corners read smaller than SnipType's.
+    Render-Svg (Join-Path $PSScriptRoot 'snipscreen-icon-small.svg') (Join-Path $scratch.FullName 'snipscreen-icon-small.png')
 
     $full = [Drawing.Bitmap]::new((Join-Path $scratch.FullName 'snipscreen-icon.png'))
     try {
