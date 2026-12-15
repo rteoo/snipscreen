@@ -9,8 +9,6 @@ Add-Type -AssemblyName System.Drawing
 $renderer = Join-Path $DesignSystem 'scripts/product_icon.py'
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
 $assets = 'snipscreen-icon.svg', 'snipscreen-icon.png', 'snipscreen-icon-256.png', 'snipscreen-icon-toast-dark.png', 'snipscreen-icon-toast-light.png', 'snipscreen.ico'
-# On the 24-unit grid; the app icon's 1.25 gets the toast icon inverted (see below).
-$toastStroke = 1.9
 $edge = if ($Browser) { $Browser } else { 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
 $scratch = New-Item -ItemType Directory -Path ([IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString('N')))
 
@@ -45,11 +43,16 @@ try {
     python -I $renderer (Join-Path $PSScriptRoot 'product-icons.json') --out $scratch.FullName --png @browserOption
     if ($LASTEXITCODE -ne 0) { throw 'The Teo product icon renderer failed.' }
 
-    # Windows inverts a notification's app icon that it reads as a single-hue glyph with too little
-    # light in it: the ink tile at the usual stroke comes out as a negative with a blue dot, whatever
-    # its shade, tint or gradient. A heavier stroke gets past that, so the toast icons use one, on
-    # the ink tile for the dark theme and on the paper tile (ink and paper swapped) for the light one.
-    $svg = [IO.File]::ReadAllText((Join-Path $scratch.FullName 'snipscreen-icon.svg')).Replace('stroke-width="1.25"', "stroke-width=`"$toastStroke`"")
+    # The 16-24 px icon is drawn by hand (snipscreen-icon-small.svg), as SnipType's is: the
+    # generated one's tile vanished on a dark taskbar and its corners read smaller than SnipType's.
+    $smallSvg = Join-Path $PSScriptRoot 'snipscreen-icon-small.svg'
+    Render-Svg $smallSvg (Join-Path $scratch.FullName 'snipscreen-icon-small.png')
+
+    # A toast shows its app icon at the same 16-20 px, so it uses the small icon too: as drawn for
+    # the dark theme, with ink and paper swapped for the light one. Windows inverts a toast icon it
+    # reads as a single-hue glyph with too little light in it (the app icon's thin-stroked ink tile
+    # comes out as a negative with a blue dot); the small icon's ring and heavy corners get past that.
+    $svg = [IO.File]::ReadAllText($smallSvg)
     $toastSvgs = @{ dark = $svg; light = $svg.Replace('#0A0A0A', '#INK').Replace('#F5F5F5', '#0A0A0A').Replace('#INK', '#F5F5F5') }
     foreach ($theme in $toastSvgs.Keys) {
         $toastSvg = Join-Path $scratch.FullName "snipscreen-icon-toast-$theme.svg"
@@ -59,10 +62,6 @@ try {
         $toast = [Drawing.Bitmap]::new($toastFull)
         try { Resize-Icon $toast 256 (Join-Path $scratch.FullName "snipscreen-icon-toast-$theme.png") } finally { $toast.Dispose() }
     }
-
-    # The 16-24 px icon is drawn by hand (snipscreen-icon-small.svg), as SnipType's is: the
-    # generated one's tile vanished on a dark taskbar and its corners read smaller than SnipType's.
-    Render-Svg (Join-Path $PSScriptRoot 'snipscreen-icon-small.svg') (Join-Path $scratch.FullName 'snipscreen-icon-small.png')
 
     $full = [Drawing.Bitmap]::new((Join-Path $scratch.FullName 'snipscreen-icon.png'))
     try {

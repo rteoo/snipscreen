@@ -29,8 +29,9 @@ const RECENT_FILES: usize = 20;
 /// Longest side of the picture in the toast; Windows shows it at most ~364 px wide at 200 %.
 const PREVIEW_MAX: usize = 728;
 
-/// The toast's app icon for Windows' dark and light themes. Both have a heavier stroke than the
-/// app icon, whose toast copy Windows shows inverted (see `assets/render-product-icons.ps1`).
+/// The toast's app icon for Windows' dark and light themes: the small (tray-size) icon, on the ink
+/// tile and on the paper one. Windows shows the app icon itself inverted in a toast (see
+/// `assets/render-product-icons.ps1`).
 const ICON_DARK: &[u8] = include_bytes!("../assets/snipscreen-icon-toast-dark.png");
 const ICON_LIGHT: &[u8] = include_bytes!("../assets/snipscreen-icon-toast-light.png");
 
