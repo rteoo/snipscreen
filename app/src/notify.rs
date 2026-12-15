@@ -29,8 +29,10 @@ const RECENT_FILES: usize = 20;
 /// Longest side of the picture in the toast; Windows shows it at most ~364 px wide at 200 %.
 const PREVIEW_MAX: usize = 728;
 
-/// The PNG behind the toast's app icon and name.
-const ICON_PNG: &[u8] = include_bytes!("../assets/snipscreen-icon-256.png");
+/// The toast's app icon for Windows' dark and light themes. Both have a heavier stroke than the
+/// app icon, whose toast copy Windows shows inverted (see `assets/render-product-icons.ps1`).
+const ICON_DARK: &[u8] = include_bytes!("../assets/snipscreen-icon-toast-dark.png");
+const ICON_LIGHT: &[u8] = include_bytes!("../assets/snipscreen-icon-toast-light.png");
 
 #[link(name = "shell32")]
 extern "system" {
@@ -57,12 +59,7 @@ pub fn recent_dir() -> Option<PathBuf> {
 /// Registers what toasts and their clicks need: the AppUserModelID (name and icon) and the
 /// `snipscreen:` link handler pointing at this exe. Writes only what differs; cheap when current.
 pub fn register(exe: &Path) -> Result<(), String> {
-    let dir = local_dir().ok_or("couldn't find your local AppData folder")?;
-    let icon = dir.join("icon.png");
-    if std::fs::metadata(&icon).map(|m| m.len()).ok() != Some(ICON_PNG.len() as u64) {
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        std::fs::write(&icon, ICON_PNG).map_err(|e| format!("{}: {e}", icon.display()))?;
-    }
+    let icon = sync_icon()?;
     let exe = exe.display();
     let wanted = [
         (AUMID_KEY.to_string(), "DisplayName", "SnipScreen".to_string()),
@@ -78,6 +75,20 @@ pub fn register(exe: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Writes the toast icon for Windows' current theme to `icon.png` when it holds the other one (or
+/// nothing), and returns its path. Windows keeps the icon it first read from a registered path,
+/// but picks up new content at that same path, so the theme switches the file, not `IconUri`.
+fn sync_icon() -> Result<PathBuf, String> {
+    let dir = local_dir().ok_or("couldn't find your local AppData folder")?;
+    let icon = dir.join("icon.png");
+    let png = if win::system_uses_light_theme() { ICON_LIGHT } else { ICON_DARK };
+    if std::fs::read(&icon).ok().as_deref() != Some(png) {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::write(&icon, png).map_err(|e| format!("{}: {e}", icon.display()))?;
+    }
+    Ok(icon)
 }
 
 /// The command Windows runs for a `snipscreen:` link. The link goes last, after a flag that tells
@@ -123,7 +134,11 @@ impl Toast {
     /// clicked or replaced.
     pub fn show(&self, gone: impl Fn() + Send + 'static) -> Result<Shown, String> {
         let fail = |what: &str, e: windows::core::Error| format!("couldn't {what}: {}", e.message());
-        let doc = XmlDocument::new().map_err(|e| fail("prepare the notification", e))?;
+        // The theme may have changed since start. An icon that can't be written only leaves the
+        // other theme's one up, which is no reason to lose the notification; `register` reports
+        // the same failure at start.
+        let _ = sync_icon();
+        let doc =XmlDocument::new().map_err(|e| fail("prepare the notification", e))?;
         doc.LoadXml(&HSTRING::from(self.xml())).map_err(|e| fail("prepare the notification", e))?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| fail("create the notification", e))?;
         toast.SetTag(&HSTRING::from(&self.tag)).and_then(|_| toast.SetGroup(&HSTRING::from("snips"))).map_err(|e| fail("create the notification", e))?;
@@ -384,6 +399,15 @@ pub fn prune_recent(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes `%LOCALAPPDATA%\SnipScreen\icon.png` as the app does, so it runs only when asked.
+    #[test]
+    #[ignore]
+    fn toast_icon_follows_the_windows_theme() {
+        let icon = sync_icon().unwrap();
+        let want = if win::system_uses_light_theme() { ICON_LIGHT } else { ICON_DARK };
+        assert_eq!(std::fs::read(icon).unwrap(), want);
+    }
 
     #[test]
     fn toast_xml_escapes_text_and_links() {

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use eframe::egui::{self, Color32, ColorImage};
 use windows_sys::Win32::Foundation::{GlobalFree, ERROR_FILE_NOT_FOUND, HWND, LPARAM, LRESULT, POINT, RECT, SYSTEMTIME, WPARAM};
-use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ};
+use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
 use windows_sys::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
@@ -832,6 +832,21 @@ pub fn reg_get(subkey: &str, name: &str) -> Option<String> {
     }
     let len = (bytes as usize / 2).min(buf.len());
     Some(String::from_utf16_lossy(&buf[..len]).trim_end_matches('\0').to_string())
+}
+
+/// A DWORD value under `HKEY_CURRENT_USER\subkey`; `None` when it (or the key) doesn't exist.
+pub fn reg_get_dword(subkey: &str, name: &str) -> Option<u32> {
+    let (key, value) = (wide(subkey), wide(name));
+    let mut data = 0u32;
+    let mut bytes = 4u32;
+    let err = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_DWORD, null_mut(), &mut data as *mut u32 as *mut c_void, &mut bytes) };
+    (err == 0).then_some(data)
+}
+
+/// Whether Windows draws its own surfaces (taskbar, notifications) light: Settings > Personalization
+/// > Colors, "Choose your mode". Windows treats a missing value as dark.
+pub fn system_uses_light_theme() -> bool {
+    reg_get_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme") == Some(1)
 }
 
 /// Writes a string value under `HKEY_CURRENT_USER\subkey`, creating the key if needed.
