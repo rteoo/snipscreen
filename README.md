@@ -203,8 +203,10 @@ without driving the desktop.
 | `app/assets/` | Product icon spec, SVG and PNG renders, and the multi-size `snipscreen.ico` embedded in the `.exe` |
 
 The app mark follows the [Teô Design System product icon rules](https://github.com/rteoo/design-system-teo/blob/main/DESIGN.md#product-icons) introduced in v3.2.1.
-The amber sun also represents recording. The 16–24 px Windows variant uses a
-heavier outline and drops the landscape so the capture corners stay legible.
+The amber sun also represents recording. The 16–24 px Windows variant,
+`snipscreen-icon-small.svg`, is drawn by hand on SnipType's small-icon recipe: a
+grey ring around the tile, and bold capture corners around the amber dot with no
+landscape.
 To regenerate the assets on Windows with Python and Edge, run this command from
 the repository root with the path to your design system checkout. If needed,
 pass `-Browser` with the path to another Chromium executable.
